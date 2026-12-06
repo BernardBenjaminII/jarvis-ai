@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS | Bayt al-Hikma</title>
+<style>
+:root{color-scheme:dark;--bg:#091311;--panel:#10201c;--line:#294238;--text:#e1e9e1;--muted:#9db2a7;--gold:#d6b779;--green:#84d9b4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}main{max-width:1450px;margin:auto;padding:24px clamp(12px,3vw,48px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:20px; margin-bottom:20px}
+h1{font-size:clamp(22px,3vw,35px);letter-spacing:.04em;margin:0;color:var(--gold)}h2{font-size:19px;margin:0 0 10px}small,.muted{color:var(--muted)}a{color:var(--green)}.brand{letter-spacing:.17em;font-size:11px;color:var(--green)}
+.status{padding:6px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;color:var(--muted)}.online{color:var(--green)}.offline{color:#ffb9a2}
+.shelves{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:18px 0}
+.shelf{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:16px;border:1px solid var(--line);background:var(--panel);border-radius:10px;color:var(--text);min-height:115px}
+.shelf strong{font-size:25px;font-weight:600;color:var(--gold)}.shelf[aria-pressed=true]{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+button,select,input{font:inherit;color:var(--text);border:1px solid var(--line);border-radius:6px;background:#142720;padding:11px;min-width:0}button{cursor:pointer}button:hover:not(:disabled){border-color:var(--green)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin:24px 0 8px}
+#summary{font-size:14px;margin:12px 0;color:var(--muted)}
+.group{border:1px solid var(--line);border-radius:9px;margin:12px 0;padding:16px;background:var(--panel)}
+.item{display:flex;align-items:center;gap:12px;justify-content:space-between;border-top:1px solid var(--line);padding:12px 0}.item:first-of-type{border-top:0}
+.item div{min-width:0;overflow-wrap:anywhere}.item-title{font-weight:600;unicode-bidi:plaintext}.item-meta{font-size:13px;color:var(--muted);unicode-bidi:plaintext}.download{white-space:nowrap;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:7px 9px;text-decoration:none}
+.paging{display:flex;gap:8px;align-items:center;justify-content:center;margin:24px}.error{color:#ffb9a2}
+footer{border-top:1px solid var(--line);padding-top:15px;color:var(--muted);font-size:12px}
+@media(max-width:580px){form{grid-template-columns:1fr 1fr}form input{grid-column:1/-1}.item{align-items:flex-start;flex-direction:column}.shelves{grid-template-columns:1fr 1fr}}
+@media(max-width:350px){.shelves{grid-template-columns:1fr}}
+
+.item-actions{display:flex;gap:8px;flex-wrap:wrap;flex:none;align-items:center}
+.read{color:#091311;background:#84d9b4;border:1px solid #84d9b4;border-radius:6px;padding:7px 11px;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.record-details{margin-top:6px;font-size:12px;color:var(--muted)}
+.record-details summary{cursor:pointer}.record-details div{padding-top:6px}
+
+</style>
+</head>
+<body><main>
+<header>
+<div><div class="brand">JARVIS / DISTRIBUTED KNOWLEDGE SYSTEM</div><h1>Bayt al-Hikma <span lang="ar" dir="rtl">بيت الحكمة</span></h1><div class="muted">Xperion central library · Zephyrus research workspace</div></div>
+<div><a href="/mission-control">← Mission Control</a> &nbsp; <span id="status" class="status" role="status">Connecting</span></div>
+</header>
+<div class="shelves" id="shelves" aria-label="Library collections"></div>
+<form id="search" aria-label="Search library">
+<input id="query" type="search" maxlength="200" placeholder="Search titles, authors, subjects…" aria-label="Search titles, authors, subjects" dir="auto">
+<select id="collection" aria-label="Collection"><option value="all">All collections</option><option value="islamic">Islamic Library</option><option value="literature">World Literature</option><option value="knowledge">Knowledge &amp; Learning</option></select>
+<button type="submit">Search</button>
+</form>
+<div id="summary" aria-live="polite">Connecting to the library…</div>
+<div id="results"></div>
+<div class="paging"><button id="prev" disabled>Previous</button><span id="page">Page 1</span><button id="next" disabled>Next</button></div>
+<footer>Read-only remote catalog · SSH over Tailscale · R1E.2 · Metadata search, PDF/text/EPUB reading and protected downloads</footer>
+<script>
+"use strict";
+const base = "/api/knowledge/bayt-al-hikma/";
+const names={all:"All collections",islamic:"Islamic Library",literature:"World Literature",knowledge:"Knowledge & Learning"};
+const arabic={islamic:"المكتبة الإسلامية",literature:"World literature",knowledge:"Science & reference"};
+const el=id=>document.getElementById(id);
+const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
+const nfmt=new Intl.NumberFormat();
+let page=0, revision=0, searchController=null, activeQuery="", activeCollection="all";
+const limit=20;
+async function api(path,signal){
+ const response=await fetch(base+path,{cache:"no-store",signal});
+ if(!response.ok){let msg="Library unavailable ("+response.status+")";try{const x=await response.json();if(typeof x.detail==="string")msg=x.detail;}catch{}throw new Error(msg);}
+ return response.json();
+}
+function setSelected(){
+ for(const n of el("shelves").querySelectorAll("button"))n.setAttribute("aria-pressed",String(n.dataset.collection===el("collection").value));
+}
+function fmtSize(n){return Number.isFinite(Number(n))&&Number(n)>0?(Number(n)/1048576).toFixed(1)+" MiB":"";}
+function renderCards(collections){
+ const shelves=el("shelves");shelves.replaceChildren();
+ const valid=collections.filter(x=>names[x.id]&&x.id!=="all");
+ const total=valid.reduce((n,x)=>n+Number(x.indexed_files||0),0);
+ const cards=[{id:"all",label:"All collections",indexed_files:total,available:valid.some(x=>x.available)},...valid];
+ for(const c of cards){
+  const b=make("button","shelf");b.type="button";b.dataset.collection=c.id;
+  b.append(make("span","",names[c.id]),make("strong","",c.available?nfmt.format(c.indexed_files||0):"Unavailable"),make("small","",arabic[c.id]||"Indexed file records"));
+  b.addEventListener("click",()=>{el("collection").value=c.id;run(true);});
+  shelves.append(b);
+ }
+ setSelected();
+}
+function renderGroups(groups){
+ const result=el("results");result.replaceChildren();let count=0,more=false;
+ for(const g of groups){
+  if(!names[g.collection])continue;
+  const box=make("section","group");box.append(make("h2","",names[g.collection]));
+  if(g.error){box.append(make("p","error",g.error));result.append(box);continue;}
+  const items=Array.isArray(g.items)?g.items:[];
+  if(!items.length)box.append(make("p","muted","No matching documents."));
+  for(const item of items){
+   if(!item.id)continue;
+   const row=make("div","item"), data=make("div");
+   const tidy=(v,max=100)=>{const s=String(v||"").trim();return s.length>max?s.slice(0,max)+"…":s;};
+   const isOpenITI=String(item.source||"").toLowerCase()==="openiti";
+   const displayTitle=isOpenITI?String(item.title||"").split("::")[0].trim():item.title;
+   const title=make("div","item-title",displayTitle||"Untitled");title.dir="auto";
+   const meta=make("div","item-meta",[tidy(item.author,110),isOpenITI?"":tidy(item.subject,100),item.language,item.source,item.format,fmtSize(item.bytes)].filter(Boolean).join(" · "));meta.dir="auto";
+   data.append(title,meta);
+   if(isOpenITI||String(item.subject||"").length>100||String(item.author||"").length>110){
+    const details=make("details","record-details");
+    details.append(make("summary","","Catalog details"));
+    const raw=make("div","item-meta",[item.title,item.author,item.subject].filter(Boolean).join(" · "));raw.dir="auto";details.append(raw);data.append(details);
+   }
+   const actions=make("div","item-actions");
+   const ident=encodeURIComponent(g.collection)+"/"+encodeURIComponent(item.id);
+   const format=String(item.format||"").toUpperCase();
+   if(["PDF","TXT","TEXT","MD","EPUB"].includes(format)){
+    const read=make("a","read","Read ↗");read.href=base+(format==="EPUB"?"epub/":"read/")+ident;read.target="_blank";read.rel="noopener noreferrer";actions.append(read);
+   }
+   const link=make("a","download","Download ↓");link.href=base+"document/"+ident;
+   actions.append(link);row.append(data,actions);box.append(row);count++;
+  }
+  more=more||Boolean(g.has_more);result.append(box);
+ }
+ el("summary").textContent=count+" documents shown"+(activeQuery?" · Search: "+activeQuery:"");
+ el("prev").disabled=page===0;el("next").disabled=!more;el("page").textContent="Page "+(page+1);
+}
+async function run(reset){
+ if(reset){page=0;activeCollection=el("collection").value;activeQuery=el("query").value.trim();}
+ setSelected();const rev=++revision;
+ if(searchController)searchController.abort();
+ searchController=new AbortController();
+ el("summary").textContent="Searching Xperion…";el("prev").disabled=true;el("next").disabled=true;
+ try{
+  const params=new URLSearchParams({collection:activeCollection,q:activeQuery,limit:String(limit),offset:String(page*limit)});
+  const data=await api("search?"+params,searchController.signal);if(rev!==revision)return;
+  renderGroups(data.groups||[]);
+ }catch(e){if(rev!==revision||e.name==="AbortError")return;el("results").replaceChildren();el("summary").textContent=e.message;el("prev").disabled=page===0;}
+}
+el("search").addEventListener("submit",e=>{e.preventDefault();run(true);});
+el("collection").addEventListener("change",()=>run(true));
+el("prev").addEventListener("click",()=>{if(page>0){page--;run(false);}});
+el("next").addEventListener("click",()=>{page++;run(false);});
+(async()=>{try{const data=await api("collections");renderCards(data.collections||[]);el("status").textContent="XPERION CONNECTED";el("status").classList.add("online");await run(true);}catch(e){el("status").textContent="XPERION UNAVAILABLE";el("status").classList.add("offline");el("summary").textContent=e.message;}})();
+</script>
+</main></body></html>

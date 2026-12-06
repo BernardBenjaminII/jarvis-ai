@@ -36,3 +36,8 @@ def knowledge_workspace_conversation(
         context=query.context,
     )
     return adapter.execute(request).to_dict()
+
+
+# JARVIS BAYT AL-HIKMA R1D — local library page
+from core.src.routes.bayt_al_hikma_r1d import router as bayt_al_hikma_router_r1d
+router.include_router(bayt_al_hikma_router_r1d)
