@@ -31,6 +31,7 @@ from core.src.routes.operations import router as operations_router
 from core.src.routes.bounty_agent import router as bounty_agent_router
 from core.src.routes.bounty_proposals import router as bounty_proposals_router
 from core.bounty_agent.http_access import require_bounty_access
+from core.src.routes.bounty_research_lab_r10f1 import router as bounty_research_lab_router
 from core.src.routes.platform_status import router as platform_status_router
 from core.src.routes.platform_workspace import router as platform_workspace_router
 from core.src.routes.kali_arsenal import router as kali_arsenal_router
@@ -103,6 +104,10 @@ app.include_router(platform_workspace_router)
 app.include_router(kali_arsenal_router)
 app.include_router(
     bounty_agent_router,
+    dependencies=[Depends(require_bounty_access)],
+)
+app.include_router(
+    bounty_research_lab_router,
     dependencies=[Depends(require_bounty_access)],
 )
 app.include_router(bounty_proposals_router)
