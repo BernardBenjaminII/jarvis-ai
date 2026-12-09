@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from . import vault_paths_r10f3 as vault
+
 SCHEMA = "jarvis.bounty.case_manager.r10e1"
 VALID_DECISIONS = ("selected", "hold", "rejected")
 
@@ -28,7 +30,7 @@ def catalog_path() -> Path:
 
 
 def cases_path() -> Path:
-    return root_path() / "bounty_operations/r10e_cases.sqlite3"
+    return vault.cases_database()
 
 
 def _now() -> str:
@@ -166,6 +168,8 @@ def create_case(handle: str, *, catalog: Path | None = None, cases: Path | None 
              program["policy_sha256"],"paid","open",now,now))
         db.execute("INSERT INTO case_events(case_id, action, comment, happened_at) VALUES (?,?,?,?)",
                    (case_id,"created","Intake only; no scope approval or testing authorization",now))
+        if cases is None:
+            vault.ensure_case_workspace(case_id, handle)
     return {"schema": SCHEMA, "case_id": case_id, "handle": handle,
             "business_state": "intake", "scope_verified": False,
             "testing_authorized": False, "catalog_run_id": run,

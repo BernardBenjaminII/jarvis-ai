@@ -149,6 +149,9 @@ def test_run_does_not_execute_if_stale_gate(monkeypatch):
 
 def _mock_execution(monkeypatch, tmp_path, *, leftover=False):
     monkeypatch.setattr(m.Path, "home", classmethod(lambda cls: tmp_path))
+    vault_evidence = tmp_path / "vault-evidence"
+    vault_evidence.mkdir(mode=0o700)
+    monkeypatch.setattr(m, "_case_evidence_dir", lambda case_id: vault_evidence)
     monkeypatch.setattr(m.ledger, "show_session", lambda s: {"session": {
         "status": "open", "environment": "isolated_local_lab", "program_handle": "wordpress",
         "case_id": "CASE-1234567890"}})

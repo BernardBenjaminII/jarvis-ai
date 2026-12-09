@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import vault_paths_r10f3 as vault
+
 SCHEMA = "jarvis.bounty.research_sessions.r10e2"
 ENVIRONMENT = "isolated_local_lab"
 CASE_ID_RE = re.compile(r"^CASE-[A-Z0-9]{10,32}$")
@@ -33,8 +35,7 @@ class ResearchError(ValueError):
 
 
 def default_database() -> Path:
-    runtime = Path(os.environ.get("JARVIS_RUNTIME_ROOT", str(Path.home() / ".local/share/jarvis")))
-    return runtime / "bounty_operations/r10e2_research.sqlite3"
+    return vault.research_database()
 
 
 def _timestamp() -> str:

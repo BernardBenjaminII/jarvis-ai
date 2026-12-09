@@ -26,6 +26,7 @@ from typing import Any, Iterator
 
 from . import research_lab_status_r10f1 as status_api
 from . import research_sessions_r100e2 as ledger
+from . import vault_paths_r10f3 as vault
 
 SCHEMA = "jarvis.bounty.research_lab_operator.r10f2"
 WP = "jarvis-wordfence-r3-wordpress-1"
@@ -50,7 +51,12 @@ def private_state() -> Path:
 
 
 def lab_dir() -> Path:
+    # Deliberately keep the guarded Compose launcher unchanged in this phase.
     return Path.home() / "Research/Wordfence/lab"
+
+
+def _case_evidence_dir(case_id: str) -> Path:
+    return vault.case_evidence_dir(case_id, "wordpress")
 
 
 def _private_dir(path: Path) -> None:
@@ -435,6 +441,11 @@ def execute_experiment(name: str, session_id: str) -> dict:
     if not gate["ready_for_owned_lab_execution"]:
         event("run", "gate_failed", experiment=name, session_id=session_id)
         raise OperatorError("Fresh structural/host-service safety gate failed")
+    case_id = session_doc["session"].get("case_id")
+    if not isinstance(case_id, str) or not ledger.CASE_ID_RE.fullmatch(case_id):
+        raise OperatorError("Invalid case ID in research session")
+    evidence_dir = _case_evidence_dir(case_id)
+    _private_dir(evidence_dir)
     if _fixture_audit():
         raise OperatorError("Previous local test fixtures remain; audit and clean before executing")
 
@@ -474,10 +485,6 @@ def execute_experiment(name: str, session_id: str) -> dict:
         "error": failed_reason,
         "note": "This result is not a bounty finding or authorization for third-party testing",
     }
-    evidence_dir = Path.home() / ".local/share/jarvis/bounty_operations/evidence" / session_doc["session"]["case_id"]
-    if not ledger.CASE_ID_RE.fullmatch(session_doc["session"]["case_id"]):
-        raise OperatorError("Invalid case ID in research session")
-    _private_dir(evidence_dir)
     file = evidence_dir / f"r10f2-{name}-{run_id}.json"
     _private_json_write(file, record)
     evidence = ledger.attach_evidence(session_id, file,
